@@ -1,0 +1,237 @@
+package fishtts;
+
+import com.mojang.brigadier.arguments.StringArgumentType;
+import de.maxhenkel.voicechat.api.VoicechatPlugin;
+import de.maxhenkel.voicechat.api.events.EventRegistration;
+import de.maxhenkel.voicechat.api.events.MergeClientSoundEvent;
+import java.io.IOException;
+import java.util.List;
+import java.util.Locale;
+import java.util.concurrent.ConcurrentLinkedQueue;
+import javax.sound.sampled.AudioFormat;
+import javax.sound.sampled.AudioSystem;
+import javax.sound.sampled.LineUnavailableException;
+import javax.sound.sampled.SourceDataLine;
+import net.fabricmc.api.ClientModInitializer;
+import net.fabricmc.fabric.api.client.command.v2.ClientCommandRegistrationCallback;
+import net.fabricmc.fabric.api.client.command.v2.FabricClientCommandSource;
+import net.fabricmc.fabric.api.client.message.v1.ClientSendMessageEvents;
+import net.minecraft.ChatFormatting;
+import net.minecraft.network.chat.Component;
+import org.slf4j.Logger;
+import org.slf4j.LoggerFactory;
+import static net.fabricmc.fabric.api.client.command.v2.ClientCommands.*;
+
+public class FishTts implements ClientModInitializer, VoicechatPlugin {
+    private static final Logger LOGGER = LoggerFactory.getLogger("fishtts");
+    private static final List<String> MODELS = List.of("s3-pro-free", "s3-pro", "drama-3", "s2.1-pro", "s2-pro");
+
+    // Fabric creates one instance per entrypoint, so the state is static.
+    private static final ConcurrentLinkedQueue<short[]> FRAMES = new ConcurrentLinkedQueue<>();
+    private static volatile boolean chatTtsEnabled = false;
+    private static volatile boolean onlyWhenUnmuted = true;
+
+    @Override
+    public void onInitializeClient() {
+        FishTtsKeybind.register();
+        ClientCommandRegistrationCallback.EVENT.register((dispatcher, access) -> dispatcher.register(
+            literal("fish")
+                .then(literal("toggle").executes(ctx -> {
+                    toggleChatTts(ctx.getSource());
+                    return 1;
+                }))
+                .then(literal("model")
+                    .executes(ctx -> {
+                        showModel(ctx.getSource());
+                        return 1;
+                    })
+                    .then(argument("name", StringArgumentType.word()).executes(ctx ->
+                        setModel(ctx.getSource(), StringArgumentType.getString(ctx, "name")))))
+                .then(literal("quality")
+                    .executes(ctx -> {
+                        showQuality(ctx.getSource());
+                        return 1;
+                    })
+                    .then(argument("level", StringArgumentType.word()).executes(ctx ->
+                        setQuality(ctx.getSource(), StringArgumentType.getString(ctx, "level")))))
+                .then(argument("message", StringArgumentType.greedyString()).executes(ctx -> {
+                    String text = StringArgumentType.getString(ctx, "message").trim();
+                    FabricClientCommandSource source = ctx.getSource();
+                    if (text.isEmpty()) {
+                        source.sendError(Component.literal("Fish TTS: write a message after /fish"));
+                        return 0;
+                    }
+                    speakAsync(text, source);
+                    return 1;
+                }))));
+
+        ClientSendMessageEvents.ALLOW_CHAT.register(message -> {
+            if (!chatTtsEnabled || message.isBlank()) {
+                return true;
+            }
+            speakAsync(message.trim(), null);
+            try {
+                return FishTtsConfig.load().sendToChat();
+            } catch (IOException e) {
+                LOGGER.warn("Fish TTS could not read config: {}", e.getMessage());
+                return true;
+            }
+        });
+    }
+
+    private static void toggleChatTts(FabricClientCommandSource source) {
+        chatTtsEnabled = !chatTtsEnabled;
+        source.sendFeedback(Component.literal("Toggled!").withStyle(ChatFormatting.GREEN));
+    }
+
+    private static FishTtsConfig loadConfig(FabricClientCommandSource source) {
+        try {
+            return FishTtsConfig.load();
+        } catch (IOException e) {
+            source.sendError(Component.literal("Fish TTS could not read config: " + e.getMessage()));
+            return null;
+        }
+    }
+
+    private static void showModel(FabricClientCommandSource source) {
+        FishTtsConfig config = loadConfig(source);
+        if (config == null) return;
+        source.sendFeedback(Component.literal("Fish TTS model: " + config.model() + ". Change it with /fish model <name>. Models: " + String.join(", ", MODELS)));
+    }
+
+    private static int setModel(FabricClientCommandSource source, String input) {
+        String name = input.trim().toLowerCase(Locale.ROOT);
+        if (!MODELS.contains(name)) {
+            source.sendError(Component.literal("Unknown model. Pick one of: " + String.join(", ", MODELS)));
+            return 0;
+        }
+        FishTtsConfig config = loadConfig(source);
+        if (config == null) return 0;
+        try {
+            new FishTtsConfig(config.apiKey(), config.voiceId(), config.hearSelf(), config.sendToChat(), config.onlyWhenUnmuted(), name, config.latency(), config.volume()).save();
+        } catch (IOException e) {
+            source.sendError(Component.literal("Fish TTS could not save config: " + e.getMessage()));
+            return 0;
+        }
+        String note = name.equals(FishTtsConfig.DEFAULT_MODEL) ? " (free)" : " (uses Fish Audio credit)";
+        source.sendFeedback(Component.literal("Fish TTS model set to " + name + note).withStyle(ChatFormatting.GREEN));
+        return 1;
+    }
+
+    private static String qualityLabel(String latency) {
+        return switch (latency) {
+            case "low" -> "fast";
+            case "normal" -> "best";
+            default -> "balanced";
+        };
+    }
+
+    private static void showQuality(FabricClientCommandSource source) {
+        FishTtsConfig config = loadConfig(source);
+        if (config == null) return;
+        source.sendFeedback(Component.literal("Fish TTS quality: " + qualityLabel(config.latency()) + " (latency: " + config.latency() + "). Change it with /fish quality <fast|balanced|best>"));
+    }
+
+    private static int setQuality(FabricClientCommandSource source, String input) {
+        String level = input.trim().toLowerCase(Locale.ROOT);
+        String latency;
+        switch (level) {
+            case "fast", "low" -> latency = "low";
+            case "balanced", "normal" -> latency = "balanced";
+            case "best" -> latency = "normal";
+            default -> {
+                source.sendError(Component.literal("Unknown quality. Pick one of: fast, balanced, best"));
+                return 0;
+            }
+        }
+        FishTtsConfig config = loadConfig(source);
+        if (config == null) return 0;
+        try {
+            new FishTtsConfig(config.apiKey(), config.voiceId(), config.hearSelf(), config.sendToChat(), config.onlyWhenUnmuted(), config.model(), latency, config.volume()).save();
+        } catch (IOException e) {
+            source.sendError(Component.literal("Fish TTS could not save config: " + e.getMessage()));
+            return 0;
+        }
+        source.sendFeedback(Component.literal("Fish TTS quality set to " + qualityLabel(latency) + " (latency: " + latency + ")").withStyle(ChatFormatting.GREEN));
+        return 1;
+    }
+
+    private static void speakAsync(String text, FabricClientCommandSource source) {
+        Thread.ofVirtual().start(() -> {
+            try {
+                speak(text);
+            } catch (Exception e) {
+                if (source == null) {
+                    LOGGER.warn("Fish TTS failed: {}", e.getMessage());
+                } else {
+                    source.getClient().execute(() ->
+                        source.sendError(Component.literal("Fish TTS: " + e.getMessage())));
+                }
+            }
+        });
+    }
+
+    private static synchronized void speak(String text) throws Exception {
+        FishTtsConfig config = FishTtsConfig.load();
+        if (!config.isComplete()) {
+            throw new IOException("fill in the API key and Voice ID in config/fishtts.properties or in Mod Menu");
+        }
+        onlyWhenUnmuted = config.onlyWhenUnmuted();
+        short[] samples = FishAudio.synthesize(config.apiKey(), config.model(), config.voiceId(), text, config.latency());
+        if (samples.length == 0) {
+            return;
+        }
+        samples = FishAudio.scale(samples, config.volume());
+        enqueueFrames(samples);
+        if (config.hearSelf()) {
+            playLocally(samples);
+        }
+    }
+
+    private static void enqueueFrames(short[] samples) {
+        for (int offset = 0; offset < samples.length; offset += FishAudio.FRAME_SAMPLES) {
+            int count = Math.min(FishAudio.FRAME_SAMPLES, samples.length - offset);
+            short[] frame = new short[FishAudio.FRAME_SAMPLES];
+            System.arraycopy(samples, offset, frame, 0, count);
+            FRAMES.add(frame);
+        }
+    }
+
+    private static void playLocally(short[] samples) {
+        AudioFormat format = new AudioFormat(FishAudio.SAMPLE_RATE, 16, 1, true, false);
+        try (SourceDataLine line = AudioSystem.getSourceDataLine(format)) {
+            line.open(format);
+            line.start();
+            byte[] buffer = new byte[FishAudio.FRAME_SAMPLES * 2];
+            for (int offset = 0; offset < samples.length; offset += FishAudio.FRAME_SAMPLES) {
+                int count = Math.min(FishAudio.FRAME_SAMPLES, samples.length - offset);
+                for (int i = 0; i < count; i++) {
+                    short sample = samples[offset + i];
+                    buffer[i * 2] = (byte) sample;
+                    buffer[i * 2 + 1] = (byte) (sample >> 8);
+                }
+                line.write(buffer, 0, count * 2);
+            }
+            line.drain();
+        } catch (LineUnavailableException e) {
+            LOGGER.warn("Fish TTS: could not play audio locally: {}", e.getMessage());
+        }
+    }
+
+    @Override
+    public String getPluginId() {
+        return "fishtts";
+    }
+
+    @Override
+    public void registerEvents(EventRegistration registration) {
+        registration.registerEvent(MergeClientSoundEvent.class, event -> {
+            short[] frame = FRAMES.poll();
+            if (frame == null) return;
+            // Group members hear the message even when the mic is muted.
+            boolean inGroup = event.getVoicechat().getGroup() != null;
+            if (!inGroup && onlyWhenUnmuted && event.getVoicechat().isMuted()) return;
+            event.mergeAudio(frame);
+        });
+    }
+}

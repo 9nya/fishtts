@@ -1,0 +1,120 @@
+// Each Minecraft version is built by its own project under versions/.
+buildscript {
+    repositories {
+        mavenCentral()
+    }
+    dependencies {
+        classpath 'org.ow2.asm:asm:9.9.1'
+        classpath 'org.ow2.asm:asm-commons:9.9.1'
+    }
+}
+
+tasks.register('build') {
+    dependsOn subprojects.collect { "${it.path}:build" }
+}
+
+// Rename the mod classes and members so the jar is harder to read.
+// The bytecode itself is not changed, so the JVM verifier still accepts it.
+def obfuscateJar = { File source, File target ->
+    def classes = new TreeMap()
+    new java.util.zip.ZipFile(source).withCloseable { zip ->
+        zip.entries().each { entry ->
+            if (!entry.directory && entry.name.startsWith('fishtts/') && entry.name.endsWith('.class')) {
+                classes[entry.name.substring(0, entry.name.length() - 6)] = zip.getInputStream(entry).bytes
+            }
+        }
+    }
+    def keepClasses = ['fishtts/FishTts', 'fishtts/ModMenuIntegration', 'fishtts/FishVoiceLibrary$Voice'] as Set
+    def classMap = [:]
+    int nextClass = 0
+    classes.keySet().each { name ->
+        if (!keepClasses.contains(name)) {
+            classMap[name] = 'fishtts/' + ((char) (97 + nextClass++))
+        }
+    }
+    def methodMap = [:]
+    def fieldMap = [:]
+    classes.each { className, bytes ->
+        if (keepClasses.contains(className)) return
+        def names = new LinkedHashSet()
+        def fields = new LinkedHashSet()
+        new org.objectweb.asm.ClassReader(bytes).accept(new org.objectweb.asm.ClassVisitor(org.objectweb.asm.Opcodes.ASM9) {
+            @Override
+            org.objectweb.asm.MethodVisitor visitMethod(int access, String name, String descriptor, String signature, String[] exceptions) {
+                // Keep non-private methods: they may override Minecraft or Fabric methods,
+                // and those names change in the remapped jar on older Minecraft versions.
+                if ((access & org.objectweb.asm.Opcodes.ACC_PRIVATE) != 0 && !name.startsWith('<')) names.add(name)
+                return null
+            }
+            @Override
+            org.objectweb.asm.FieldVisitor visitField(int access, String name, String descriptor, String signature, Object value) {
+                fields.add(name)
+                return null
+            }
+        }, org.objectweb.asm.ClassReader.SKIP_CODE | org.objectweb.asm.ClassReader.SKIP_DEBUG | org.objectweb.asm.ClassReader.SKIP_FRAMES)
+        int m = 0
+        names.each { name -> methodMap[className + '.' + name] = 'm' + (m++) }
+        int f = 0
+        fields.each { name -> fieldMap[className + '.' + name] = 'f' + (f++) }
+    }
+    def remapper = new org.objectweb.asm.commons.Remapper() {
+        @Override
+        String map(String name) {
+            return classMap.getOrDefault(name, name)
+        }
+        @Override
+        String mapMethodName(String owner, String name, String descriptor) {
+            if (name.startsWith('<')) return name
+            return methodMap.getOrDefault(owner + '.' + name, name)
+        }
+        @Override
+        String mapFieldName(String owner, String name, String descriptor) {
+            return fieldMap.getOrDefault(owner + '.' + name, name)
+        }
+    }
+    target.parentFile.mkdirs()
+    new java.util.zip.ZipFile(source).withCloseable { zip ->
+        new java.util.zip.ZipOutputStream(new java.io.FileOutputStream(target)).withCloseable { out ->
+            zip.entries().each { entry ->
+                if (entry.directory) return
+                def className = entry.name.endsWith('.class') ? entry.name.substring(0, entry.name.length() - 6) : ''
+                if (classes.containsKey(className)) {
+                    def reader = new org.objectweb.asm.ClassReader(classes[className])
+                    def writer = new org.objectweb.asm.ClassWriter(0)
+                    reader.accept(new org.objectweb.asm.commons.ClassRemapper(org.objectweb.asm.Opcodes.ASM9, writer, remapper), org.objectweb.asm.ClassReader.SKIP_DEBUG)
+                    out.putNextEntry(new java.util.zip.ZipEntry(remapper.map(className) + '.class'))
+                    out.write(writer.toByteArray())
+                } else {
+                    out.putNextEntry(new java.util.zip.ZipEntry(entry.name))
+                    zip.getInputStream(entry).withCloseable { input -> out.write(input.bytes) }
+                }
+                out.closeEntry()
+            }
+        }
+    }
+}
+
+// Run the renamer on the final jar after each version builds.
+subprojects {
+    afterEvaluate { project ->
+        def finalJar = project.tasks.findByName('remapJar') ?: project.tasks.findByName('jar')
+        if (finalJar == null) return
+        def jarFile = finalJar.archiveFile.get().asFile
+        def outDir = project.layout.buildDirectory.dir('obfuscated').get().asFile
+        def outFile = new File(outDir, jarFile.name)
+        def obfuscate = project.tasks.register('obfuscateJar') {
+            dependsOn finalJar
+            inputs.file(jarFile)
+            inputs.file(rootProject.file('build.gradle'))
+            outputs.file(outFile)
+            doLast {
+                outFile.delete()
+                obfuscateJar(jarFile, outFile)
+                java.nio.file.Files.move(outFile.toPath(), jarFile.toPath(), java.nio.file.StandardCopyOption.REPLACE_EXISTING)
+            }
+        }
+        project.tasks.named('build').configure {
+            finalizedBy obfuscate
+        }
+    }
+}
