@@ -1,0 +1,99 @@
+name: Build
+
+on:
+  push:
+    branches: [main]
+    tags: ["v*"]
+  workflow_dispatch:
+
+permissions:
+  contents: write
+
+jobs:
+  build:
+    runs-on: ubuntu-latest
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - target: v1_21_1
+            java: 21
+            gradle: 9.2.0
+          - target: v1_21_4
+            java: 21
+            gradle: 9.2.0
+          - target: v1_21_5
+            java: 21
+            gradle: 9.2.0
+          - target: v1_21_8
+            java: 21
+            gradle: 9.2.0
+          - target: v1_21_10
+            java: 21
+            gradle: 9.2.0
+          - target: v1_21_11
+            java: 21
+            gradle: 9.2.0
+          - target: v26_1_2
+            java: 25
+            gradle: 9.9.4
+          - target: v26_2
+            java: 25
+            gradle: 9.9.4
+          - target: v26_3
+            java: 25
+            gradle: 9.9.4
+          - target: v26_4_1
+            java: 25
+            gradle: 9.9.4
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: ${{ matrix.java }}
+      - uses: gradle/actions/setup-gradle@v4
+        with:
+          gradle-version: ${{ matrix.gradle }}
+      - name: Build ${{ matrix.target }}
+        env:
+          FISHTTS_TARGETS: ${{ matrix.target }}
+        run: gradle :${{ matrix.target }}:build
+      - uses: actions/upload-artifact@v4
+        with:
+          name: jars-${{ matrix.target }}
+          path: versions/${{ matrix.target }}/build/libs/*.jar
+          if-no-files-found: error
+
+  publish-release:
+    needs: build
+    if: startsWith(github.ref, 'refs/tags/v')
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/download-artifact@v4
+        with:
+          path: jars
+          pattern: jars-*
+          merge-multiple: true
+      - name: Publish release
+        env:
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+        run: |
+          if gh release view "$GITHUB_REF_NAME" --repo "$GITHUB_REPOSITORY" >/dev/null 2>&1; then
+            gh release upload "$GITHUB_REF_NAME" jars/*.jar --repo "$GITHUB_REPOSITORY" --clobber
+            exit 0
+          fi
+          {
+            echo "by scep"
+            echo
+            echo "One jar per Minecraft version. Pick the one that matches your game."
+            echo
+            echo "- \`/fish <message>\` speaks your text in Simple Voice Chat using a voice from Fish Audio."
+            echo "- In a Simple Voice Chat group, your group hears it too, at any distance, even while your mic is muted."
+            echo "- Press H to open the settings. Pick a voice in the Voice Library and press Play to hear a preview."
+            echo "- \`/fish toggle\`, \`/fish model <name>\`, \`/fish quality <fast|balanced|best>\`."
+            echo
+            echo "You need Fabric API, Simple Voice Chat and Mod Menu. You need your own Fish Audio API key."
+          } > release-notes.md
+          gh release create "$GITHUB_REF_NAME" jars/*.jar --repo "$GITHUB_REPOSITORY" --verify-tag --title "Fish TTS $GITHUB_REF_NAME" --notes-file release-notes.md
