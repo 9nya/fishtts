@@ -1,0 +1,27 @@
+{
+  "schemaVersion": 1,
+  "id": "fishtts",
+  "version": "${version}",
+  "name": "Fish TTS",
+  "description": "Speaks text through Simple Voice Chat using Fish Audio. by scep",
+  "authors": ["9nya"],
+  "license": "MIT",
+  "environment": "client",
+  "entrypoints": {
+    "client": ["fishtts.FishTts"],
+    "voicechat": ["fishtts.FishTts"],
+    "modmenu": ["fishtts.ModMenuIntegration"]
+  },
+  "contact": {
+    "sources": "https://github.com/9nya/fishtts",
+    "issues": "https://github.com/9nya/fishtts/issues"
+  },
+  "depends": {
+    "minecraft": "${minecraft_version}",
+    "fabricloader": "${fabricloader_min}",
+    "java": "${java_min}",
+    "fabric-api": "*",
+    "voicechat": "*",
+    "modmenu": "${modmenu_min}"
+  }
+}

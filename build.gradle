@@ -1,0 +1,23 @@
+tasks.register('build') {
+    dependsOn subprojects.collect { "${it.path}:build" }
+}
+
+subprojects {
+    plugins.withId('java') {
+        repositories {
+            mavenCentral()
+        }
+        configurations {
+            embed
+        }
+        dependencies {
+            implementation 'me.tamkungz:jlayer-custom:1.2.1'
+            embed 'me.tamkungz:jlayer-custom:1.2.1'
+        }
+        tasks.named('jar') {
+            from({ zipTree(configurations.embed.singleFile) }) {
+                include 'javazoom/jl/decoder/**'
+            }
+        }
+    }
+}

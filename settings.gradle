@@ -1,0 +1,17 @@
+pluginManagement {
+    repositories {
+        maven { url = 'https://maven.fabricmc.net/' }
+        gradlePluginPortal()
+    }
+}
+
+rootProject.name = 'fishtts'
+
+def allTargets = ['v1_21_1', 'v1_21_4', 'v1_21_5', 'v1_21_8', 'v1_21_10', 'v1_21_11', 'v26_1_2', 'v26_2', 'v26_3', 'v26_4_1']
+def requested = System.getenv('FISHTTS_TARGETS')?.split(',')?.collect { it.trim() }?.findAll { !it.isEmpty() }
+def targets = requested ? allTargets.findAll { it in requested } : allTargets
+
+targets.each { name ->
+    include name
+    project(":${name}").projectDir = file("versions/${name}")
+}

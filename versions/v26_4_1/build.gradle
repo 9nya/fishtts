@@ -1,0 +1,49 @@
+plugins {
+    id 'net.fabricmc.fabric-loom' version '1.20.2'
+}
+
+def minecraftVersion = '26.4.1'
+def fabricApiVersion = '0.170.1+26.4.1'
+def modMenuVersion = '22.0.0-rc.3'
+
+version = "${mod_version}+mc${minecraftVersion}"
+group = 'fishtts'
+
+base {
+    archivesName = 'fishtts'
+}
+
+repositories {
+    maven { url = 'https://maven.maxhenkel.de/repository/public' }
+    maven { url = 'https://maven.terraformersmc.com/releases/' }
+}
+
+dependencies {
+    minecraft "com.mojang:minecraft:${minecraftVersion}"
+    implementation "net.fabricmc:fabric-loader:${fabric_loader_version_26}"
+    implementation "net.fabricmc.fabric-api:fabric-api:${fabricApiVersion}"
+    compileOnly "de.maxhenkel.voicechat:voicechat-api:${voicechat_api_version_26}"
+    implementation "com.terraformersmc:modmenu:${modMenuVersion}"
+}
+
+sourceSets {
+    main {
+        java { srcDirs rootProject.file('src/26/java'), rootProject.file('src/26_4_1/java') }
+        resources { srcDir rootProject.file('src/main/resources') }
+    }
+}
+
+processResources {
+    inputs.property 'version', project.version
+    inputs.property 'minecraft_version', minecraftVersion
+    inputs.property 'modmenu_min', ">=${modMenuVersion}"
+    inputs.property 'java_min', '>=25'
+    inputs.property 'fabricloader_min', '>=0.20.1'
+    filesMatching('fabric.mod.json') {
+        expand version: project.version, minecraft_version: minecraftVersion, modmenu_min: ">=${modMenuVersion}", java_min: '>=25', fabricloader_min: '>=0.20.1'
+    }
+}
+
+java {
+    toolchain { languageVersion = JavaLanguageVersion.of(25) }
+}
