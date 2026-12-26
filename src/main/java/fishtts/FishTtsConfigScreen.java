@@ -8,12 +8,14 @@ import net.minecraft.client.gui.screens.Screen;
 import net.minecraft.network.chat.Component;
 
 public class FishTtsConfigScreen extends Screen {
+    private static final String API_KEY_URL = "https://fish.audio/app/developers/get-started/";
     private static final int TITLE_COLOR = 0xFFFFFFFF;
     private static final int LABEL_COLOR = 0xFFA0A0A0;
     private static final int ERROR_COLOR = 0xFFFF5555;
     private static final int FIELD_WIDTH = 200;
     private static final int VOICE_WIDTH = 144;
     private static final int LIBRARY_WIDTH = 52;
+    private static final int GET_KEY_WIDTH = 52;
 
     private final Screen parent;
     private EditBox apiKeyField;
@@ -29,6 +31,7 @@ public class FishTtsConfigScreen extends Screen {
     private String voiceIdValue = "";
     private boolean stateLoaded = false;
     private Component status = Component.empty();
+    private boolean statusIsError = true;
 
     public FishTtsConfigScreen(Screen parent) {
         super(Component.literal("Fish TTS Settings"));
@@ -55,11 +58,14 @@ public class FishTtsConfigScreen extends Screen {
         int fieldY = centerY - 84;
         int voiceY = fieldY + 30;
 
-        this.apiKeyField = new EditBox(this.font, fieldX, fieldY, FIELD_WIDTH, 20, Component.literal("API key"));
+        this.apiKeyField = new EditBox(this.font, fieldX, fieldY, VOICE_WIDTH, 20, Component.literal("API key"));
         this.apiKeyField.setMaxLength(512);
         this.apiKeyField.setValue(this.apiKeyValue);
         this.apiKeyField.setHint(Component.literal("sk-fish-..."));
         this.addRenderableWidget(this.apiKeyField);
+
+        this.addRenderableWidget(Button.builder(Component.literal("Get key"), button -> this.openApiKeyPage())
+            .bounds(fieldX + FIELD_WIDTH - GET_KEY_WIDTH, fieldY, GET_KEY_WIDTH, 20).build());
 
         this.voiceIdField = new EditBox(this.font, fieldX, voiceY, VOICE_WIDTH, 20, Component.literal("Voice ID"));
         this.voiceIdField.setMaxLength(128);
@@ -104,6 +110,19 @@ public class FishTtsConfigScreen extends Screen {
         this.minecraft.setScreen(new FishTtsVoiceScreen(this, this.apiKeyValue, id -> this.voiceIdValue = id));
     }
 
+    private void openApiKeyPage() {
+        if (FishTtsLink.open(API_KEY_URL)) {
+            this.setStatus("Fish Audio opened in your browser (create a key, then paste it here)", false);
+        } else {
+            this.setStatus("Could not open your browser. Go to fish.audio/app/developers/get-started/", true);
+        }
+    }
+
+    private void setStatus(String text, boolean error) {
+        this.status = Component.literal(text);
+        this.statusIsError = error;
+    }
+
     @Override
     protected void setInitialFocus() {
         this.setInitialFocus(this.apiKeyField);
@@ -129,7 +148,7 @@ public class FishTtsConfigScreen extends Screen {
         try {
             return FishTtsConfig.load();
         } catch (IOException e) {
-            this.status = Component.literal("Could not read config: " + e.getMessage());
+            this.setStatus("Could not read config: " + e.getMessage(), true);
             return new FishTtsConfig("", "", false, false, false, true, FishTtsConfig.DEFAULT_MODEL, FishTtsConfig.DEFAULT_LATENCY, FishTtsConfig.DEFAULT_VOLUME);
         }
     }
@@ -138,13 +157,13 @@ public class FishTtsConfigScreen extends Screen {
         String key = this.apiKeyField.getValue().trim();
         String voice = this.voiceIdField.getValue().trim();
         if (key.isEmpty() != voice.isEmpty()) {
-            this.status = Component.literal("Enter both an API key and a Voice ID, or leave both empty");
+            this.setStatus("Enter both an API key and a Voice ID, or leave both empty", true);
             return;
         }
         try {
             new FishTtsConfig(key, voice, this.hearSelf, this.hearSounds, this.sendToChat, this.onlyWhenUnmuted, this.model, this.latency, this.volume).save();
         } catch (IOException e) {
-            this.status = Component.literal("Could not save: " + e.getMessage());
+            this.setStatus("Could not save: " + e.getMessage(), true);
             return;
         }
         this.onClose();
@@ -159,7 +178,7 @@ public class FishTtsConfigScreen extends Screen {
         graphics.drawString(this.font, Component.literal("API key"), this.apiKeyField.getX(), this.apiKeyField.getY() - 12, LABEL_COLOR);
         graphics.drawString(this.font, Component.literal("Voice ID"), this.voiceIdField.getX(), this.voiceIdField.getY() - 12, LABEL_COLOR);
         if (!this.status.getString().isEmpty()) {
-            graphics.drawCenteredString(this.font, this.status, centerX, centerY - 100, ERROR_COLOR);
+            graphics.drawCenteredString(this.font, this.status, centerX, centerY - 100, this.statusIsError ? ERROR_COLOR : LABEL_COLOR);
         }
         graphics.drawCenteredString(this.font, Component.literal("by scep"), centerX, this.height - 14, LABEL_COLOR);
     }
