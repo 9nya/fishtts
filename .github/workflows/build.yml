@@ -94,7 +94,7 @@ jobs:
             echo "- Hold B to open the soundboard wheel. Move the mouse to pick a sound and release B to play it."
             echo "- Turn on \`Hear sounds yourself\` in settings to hear soundboard sounds on your own speakers."
             echo "- Put .wav, .ogg or .mp3 files in \`config/fishtts/sounds\`. Settings are in \`config/fishtts/fishtts.properties\`."
-            echo "- Press H to open the settings. Pick a voice in the Voice Library and press Play to hear a preview."
+            echo "- Press H to open the settings. Press Get key to open Fish Audio and make an API key in one click. Pick a voice in the Voice Library and press Play to hear a preview."
             echo "- \`/fish toggle\`, \`/fish model <name>\`, \`/fish quality <fast|balanced|best>\`."
             echo "- Speech and previews start playing while Fish Audio is still generating the audio."
             echo
