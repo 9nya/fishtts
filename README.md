@@ -8,26 +8,28 @@ It's client side only, so other people on the server don't need it. Fabric, for 
 
 ## Downloads
 
-Grab the jar for your Minecraft version from [Releases](../../releases). There's one jar per version, so you only need one. The name tells you what it's for, so `fishtts-1.4.0+mc26.4.1.jar` is for 26.4.1.
+Grab the jar for your Minecraft version from [Releases](../../releases). There's one jar per version, so you only need one. The name tells you what it's for, so `fishtts-1.4.1+mc26.4.1.jar` is for 26.4.1.
 
 | Minecraft | Jar |
 | --- | --- |
-| 26.4.1 | `fishtts-1.4.0+mc26.4.1.jar` |
-| 26.3 | `fishtts-1.4.0+mc26.3.jar` |
-| 26.2 | `fishtts-1.4.0+mc26.2.jar` |
-| 26.1.2 | `fishtts-1.4.0+mc26.1.2.jar` |
-| 1.21.11 | `fishtts-1.4.0+mc1.21.11.jar` |
-| 1.21.10 | `fishtts-1.4.0+mc1.21.10.jar` |
-| 1.21.8 | `fishtts-1.4.0+mc1.21.8.jar` |
-| 1.21.5 | `fishtts-1.4.0+mc1.21.5.jar` |
-| 1.21.4 | `fishtts-1.4.0+mc1.21.4.jar` |
-| 1.21.1 | `fishtts-1.4.0+mc1.21.1.jar` |
+| 26.4.1 | `fishtts-1.4.1+mc26.4.1.jar` |
+| 26.3 | `fishtts-1.4.1+mc26.3.jar` |
+| 26.2 | `fishtts-1.4.1+mc26.2.jar` |
+| 26.1.2 | `fishtts-1.4.1+mc26.1.2.jar` |
+| 1.21.11 | `fishtts-1.4.1+mc1.21.11.jar` |
+| 1.21.10 | `fishtts-1.4.1+mc1.21.10.jar` |
+| 1.21.8 | `fishtts-1.4.1+mc1.21.8.jar` |
+| 1.21.5 | `fishtts-1.4.1+mc1.21.5.jar` |
+| 1.21.4 | `fishtts-1.4.1+mc1.21.4.jar` |
+| 1.21.1 | `fishtts-1.4.1+mc1.21.1.jar` |
 
 You also need Fabric Loader, Fabric API, Simple Voice Chat and Mod Menu. Get the Mod Menu build for your Minecraft version. The 1.21.x jars need Java 21, the 26.x jars need Java 25.
 
 ## Setup
 
 Open Mod Menu, click Fish TTS, then open the settings. Or press **H** in game to open the Fish TTS settings. You can change this key in Options, then Controls, then Key Binds (look under Miscellaneous). Paste your Fish Audio API key and your voice ID and press Save.
+
+Don't have an API key yet? Press the **Get key** button next to the API key field. It opens Fish Audio in your browser. Sign in (or make a free account), then click **Get your API key**. Fish Audio makes the key in one click and shows it once. Copy it, paste it into the API key field, then press Save. The key stays in your browser only until you copy it, so the mod cannot fill it in for you.
 
 Don't have a voice ID yet? Press the **Voices** button next to the Voice ID field. The Voice Library opens in the game, so you don't have to open links on the Fish Audio site. Type in the search box and press Search to find a voice. The list shows public Fish Audio voices. Click the button above the list to switch to **My voices** and see the voices on your own account. Click a voice to pick it, press Back, then press Save. Press **Play** next to a voice to hear a short preview. The preview starts playing while it loads. Previews need your API key in the settings.
 
